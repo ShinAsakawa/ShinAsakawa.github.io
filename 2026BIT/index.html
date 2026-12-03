@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.6/MathJax.js?config=TeX-AMS_CHTML"></script>
+<script type="text/x-mathjax-config">
+ MathJax.Hub.Config({ TeX: { equationNumbers: {autoNumber: "all"} } });
+</script>
+
 <title>縮約実行モデル — BIT線分二等分・星印抹消 デモ（ブラウザ版）</title>
 <style>
   :root {
@@ -70,19 +76,22 @@
   <p class="sub">
     <code>hemi-neglect_FRG/sim/</code> の Python実装（<code>params.py</code> /
     <code>model.py</code> / <code>stimuli.py</code> / <code>scoring.py</code>）を
-    <strong>純粋なJavaScriptに移植</strong>したもの。
+    <strong>純粋な JavaScript に移植</strong>。
+    星印抹消課題はシード付き疑似乱数を使うため、乱数系列は Python（numpy）板とは異なるが、
+    同じモデル構造・同じ無視生起パターンを再現。
   </p>
 
-  <div class="warn">
-    星印抹消課題のシミュレーションは、ブラウザのJS実行速度により
+  <!-- <div class="warn">
+    ⚠️ これは研究・教育用の縮約モデルであり、<strong>臨床診断・病巣同定には使用できない</strong>。
+    星印抹消課題のシミュレーションは、ブラウザの JS 実行速度により
     <strong>1回あたり数秒〜数十秒</strong>かかることがある（線分二等分は瞬時）。
     実行中はボタンが無効化され、進捗が下に表示される。
   </div>
-
+ -->
   <!-- ===================== DEMO SECTION ===================== -->
   <div class="card">
-    <h2>① デモ実行（<code>run.py --demo</code> 相当）</h2>
-    <p class="note">健常プリセット + 損傷プリセット6種類を、両課題（線分二等分・星印抹消）で実行する。</p>
+    <h2>1. デモ実行</h2>
+    <p class="note">健常プリセット + 損傷プリセット 6 種類を、両課題（線分二等分・星印抹消）で実行。</p>
     <div class="row">
       <div class="field">
         <label for="demoSeeds">乱数シード数（平均を取る回数）</label>
@@ -104,7 +113,7 @@
 
   <!-- ===================== CUSTOM RUN SECTION ===================== -->
   <div class="card">
-    <h2>② パラメータを指定して1回実行する（<code>run.py --task ... --preset/--params</code> 相当）</h2>
+    <h2>2. パラメータを指定して 1 回実行</h2>
 
     <div class="row">
       <div class="field">
@@ -143,6 +152,67 @@
 
     <div class="scorebox" id="scoreBox" hidden></div>
     <div class="figrow" id="figRow"></div>
+  </div>
+
+  <!-- ===================== CALIBRATION SECTION ===================== -->
+  <div class="card">
+    <h2>3. 症例データを入力して較正する</h2>
+    <p class="note">
+      実際に測定された BIT の指標値を入力すると、ブラウザ内でランダム探索＋座標降下法により
+      損傷パラメータ 5 つ（損傷ベクトル \(\rho_{bu R}, \rho_{td R}, \rho_{tpj R}, \rho_{gate R}, lc\), <!--rho_bu_R, rho_td_R, rho_tpj_R, rho_gate_R, lc-->）をその値にフィットさせる
+      <!-- （scipy 無しでの <code>calibrate.py</code> のフォールバック動作と同じアルゴリズム）。 -->
+      既知の 3 症例・7 時点（武藤先生からご提供いただいたデータを Python 版で抽出・較正したもの）を
+      プルダウンから選ぶと、その実測値が自動入力される。値は後から自由に編集できる。<br/>
+      \(\rho_{td R}\): ボトムアップ顕著性の右半球ゲイン, \(\rho_td R\):トップダウン重み右半球ゲイン, \(\rho_{gate R}\): 方向特異的 BG Go ゲイン, \(lc\): 覚醒/vigilance レベル
+    </p>
+
+    <div class="row">
+      <div class="field" style="min-width:260px;">
+        <label for="caseSelect">症例プリセット（実測値を自動入力）</label>
+        <select id="caseSelect"></select>
+      </div>
+    </div>
+
+    <table style="margin-top:14px;">
+      <thead>
+        <tr><th>使用</th><th>指標</th><th>実測値</th><th>重み</th></tr>
+      </thead>
+      <tbody id="targetTbody"></tbody>
+    </table>
+
+    <p class="note" style="margin-top:16px;">
+      較正の計算量（評価 1 回＝線分二等分 1 回＋星印抹消 seeds 回の探索）。既定は速度優先の軽量設定。
+      増やすほど精度は上がるが、評価 1 回につきブラウザによって数秒〜数十秒かかるため、
+      その分だけ時間が伸びる。
+    </p>
+    <div class="row">
+      <div class="field">
+        <label for="calSeeds">評価1回あたりのシード数</label>
+        <input type="number" id="calSeeds" min="1" max="5" value="1">
+      </div>
+      <div class="field">
+        <label for="calRandom">ランダム探索の候補数</label>
+        <input type="number" id="calRandom" min="1" max="30" value="6">
+      </div>
+      <div class="field">
+        <label for="calRounds">座標降下法のラウンド数</label>
+        <input type="number" id="calRounds" min="0" max="8" value="2">
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button id="calibRunBtn">較正を実行</button>
+      </div>
+    </div>
+    <div class="status" id="calibStatus"></div>
+
+    <div class="scorebox" id="calibResultBox" hidden></div>
+    <table id="calibCompareTable" hidden style="margin-top:10px;">
+      <thead>
+        <tr><th>指標</th><th>実測値</th><th>重み</th><th>較正後シミュレーション値</th><th>差</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div class="figrow" id="figRowCalib"></div>
+    <div class="figrow" id="figRowCalibStar"></div>
   </div>
 
   <!-- <footer>
@@ -228,7 +298,8 @@
     return [cx, cy];
   }
 
-  function drawStarFigure(model, stim, res) {
+  function drawStarFigure(model, stim, res, targetRowId) {
+    targetRowId = targetRowId || "figRow";
     const W1 = 430, Hh = 300, pad = 20;
     const c1 = document.createElement("canvas"); c1.width = W1; c1.height = Hh;
     const c2 = document.createElement("canvas"); c2.width = W1; c2.height = Hh;
@@ -296,12 +367,13 @@
     ctx2.fillStyle = "#333"; ctx2.font = "12px sans-serif";
     ctx2.fillText("探索経路（緑の輪=抹消済み、赤丸=開始点）", pad, 14);
 
-    const row = document.getElementById("figRow");
+    const row = document.getElementById(targetRowId);
     row.innerHTML = "";
     row.appendChild(c1); row.appendChild(c2);
   }
 
-  function drawBisectionFigure(model, res) {
+  function drawBisectionFigure(model, res, targetRowId) {
+    targetRowId = targetRowId || "figRow";
     const W1 = 860, Hh = 240, pad = 24;
     const c1 = document.createElement("canvas"); c1.width = W1; c1.height = Hh;
     const ctx = c1.getContext("2d");
@@ -334,7 +406,7 @@
     ctx.textAlign = "left"; ctx.fillStyle = "#333";
     ctx.fillText("線分二等分（灰｜=真の中点、赤▽=マーク位置、青丸=自発固視位置）", pad, 16);
 
-    const row = document.getElementById("figRow");
+    const row = document.getElementById(targetRowId);
     row.innerHTML = "";
     row.appendChild(c1);
   }
@@ -417,6 +489,179 @@
       console.error(err);
     } finally {
       demoBtn.disabled = false;
+    }
+  });
+
+  // ---- calibration section (calibrate.py port) --------------------------
+  // (metric, value, weight) per real case/timepoint -- identical to the
+  // values used by ３患者さん/extracted/run_all_fits.py when the Python
+  // calibration was run on the data from Dr. Mutō's 3 patients. A metric
+  // absent from a case was not measurable from the source BIT sheet for
+  // that visit and is simply left unchecked.
+  const METRIC_DEFS = [
+    { key: "bisection_pct_dev", label: "線分二等分 平均%偏倚（+=右方偏倚）" },
+    { key: "star_left_omissions", label: "星印抹消 左側見落とし数（/27）" },
+    { key: "star_right_omissions", label: "星印抹消 右側見落とし数（/27）" },
+    { key: "star_CoC", label: "星印抹消 centre of cancellation（CoC）" },
+    { key: "star_n_cancelled", label: "星印抹消 総抹消数（/54）" },
+  ];
+  const KNOWN_CASES = [
+    { id: "custom", label: "（カスタム入力）", targets: {} },
+    { id: "okumura_preop", label: "TO 術前（なし）", targets: {
+      bisection_pct_dev: [-1.0, 0.3], star_left_omissions: [0.0, 1.5],
+      star_right_omissions: [0.0, 1.0], star_CoC: [0.0, 1.0], star_n_cancelled: [54.0, 1.0] } },
+    { id: "okumura_postop", label: "TO 術後（あり）", targets: {
+      bisection_pct_dev: [40.0, 0.4], star_left_omissions: [1.0, 1.5],
+      star_right_omissions: [0.0, 1.0], star_CoC: [0.019, 1.0], star_n_cancelled: [53.0, 1.0] } },
+    { id: "watanabe_preop", label: "HW 術前（なし）", targets: {
+      bisection_pct_dev: [-1.0, 0.3], star_n_cancelled: [54.0, 1.0] } },
+    { id: "watanabe_postop", label: "HW 術後（なし）", targets: {
+      bisection_pct_dev: [-1.0, 0.3], star_left_omissions: [0.0, 1.5],
+      star_right_omissions: [1.0, 1.0], star_CoC: [-0.004, 1.0], star_n_cancelled: [53.0, 1.0] } },
+    { id: "hayakawa_preop", label: "MH 術前（あり）", targets: {
+      bisection_pct_dev: [-1.0, 0.3], star_left_omissions: [8.0, 1.5],
+      star_right_omissions: [3.0, 1.0], star_CoC: [0.042, 1.0], star_n_cancelled: [43.0, 1.0] } },
+    { id: "hayakawa_postop", label: "MH 術後（あり）", targets: {
+      bisection_pct_dev: [40.0, 0.4], star_left_omissions: [21.0, 1.5],
+      star_right_omissions: [4.0, 1.0], star_CoC: [0.448, 1.0], star_n_cancelled: [29.0, 1.0] } },
+    { id: "hayakawa_postop_1m", label: "MH 術後1ヶ月（なし）", targets: {
+      bisection_pct_dev: [12.0, 0.5], star_left_omissions: [3.0, 1.5],
+      star_right_omissions: [3.0, 1.0], star_CoC: [0.025, 1.0], star_n_cancelled: [48.0, 1.0] } },
+  ];
+
+  const caseSelect = document.getElementById("caseSelect");
+  for (const c of KNOWN_CASES) {
+    const opt = document.createElement("option");
+    opt.value = c.id; opt.textContent = c.label;
+    caseSelect.appendChild(opt);
+  }
+
+  const targetTbody = document.getElementById("targetTbody");
+  const targetRowEls = {};
+  for (const def of METRIC_DEFS) {
+    const tr = document.createElement("tr");
+    const tdChk = document.createElement("td");
+    const chk = document.createElement("input"); chk.type = "checkbox"; chk.checked = false;
+    tdChk.appendChild(chk);
+    const tdLabel = document.createElement("td"); tdLabel.textContent = def.label; tdLabel.style.textAlign = "left";
+    const tdVal = document.createElement("td");
+    const valInput = document.createElement("input"); valInput.type = "number"; valInput.step = "any"; valInput.style.width = "7em";
+    tdVal.appendChild(valInput);
+    const tdW = document.createElement("td");
+    const wInput = document.createElement("input"); wInput.type = "number"; wInput.step = "0.1"; wInput.value = "1"; wInput.style.width = "5em";
+    tdW.appendChild(wInput);
+    tr.appendChild(tdChk); tr.appendChild(tdLabel); tr.appendChild(tdVal); tr.appendChild(tdW);
+    targetTbody.appendChild(tr);
+    targetRowEls[def.key] = { chk, valInput, wInput };
+  }
+
+  function applyCaseToForm(caseId) {
+    const c = KNOWN_CASES.find((x) => x.id === caseId) || KNOWN_CASES[0];
+    for (const def of METRIC_DEFS) {
+      const els = targetRowEls[def.key];
+      const t = c.targets[def.key];
+      if (t) {
+        els.chk.checked = true; els.valInput.value = t[0]; els.wInput.value = t[1];
+      } else {
+        els.chk.checked = caseId === "custom"; els.valInput.value = ""; els.wInput.value = "1";
+      }
+    }
+  }
+  caseSelect.addEventListener("change", (e) => applyCaseToForm(e.target.value));
+  applyCaseToForm("hayakawa_preop");
+  caseSelect.value = "hayakawa_preop";
+
+  function readTargetsFromForm() {
+    const targets = {};
+    for (const def of METRIC_DEFS) {
+      const els = targetRowEls[def.key];
+      if (!els.chk.checked) continue;
+      const v = Number(els.valInput.value);
+      if (!Number.isFinite(v)) continue;
+      const w = Number(els.wInput.value) || 1.0;
+      targets[def.key] = [v, w];
+    }
+    return targets;
+  }
+
+  const calibBtn = document.getElementById("calibRunBtn");
+  const calibStatus = document.getElementById("calibStatus");
+  const calibResultBox = document.getElementById("calibResultBox");
+  const calibCompareTable = document.getElementById("calibCompareTable");
+
+  calibBtn.addEventListener("click", async () => {
+    const targets = readTargetsFromForm();
+    if (Object.keys(targets).length === 0) {
+      calibStatus.textContent = "少なくとも1つの指標にチェックを入れ、実測値を入力してください。";
+      return;
+    }
+    calibBtn.disabled = true;
+    calibResultBox.hidden = true;
+    calibCompareTable.hidden = true;
+    document.getElementById("figRowCalib").innerHTML = "";
+    const seeds = Math.max(1, Math.min(5, Number(document.getElementById("calSeeds").value) || 1));
+    const nRandom = Math.max(1, Math.min(30, Number(document.getElementById("calRandom").value) || 6));
+    const coordRounds = Math.max(0, Math.min(8, Number(document.getElementById("calRounds").value) || 2));
+    const t0 = performance.now();
+    try {
+      const r = await H.fitAsync(targets, seeds, nRandom, 0, {
+        coordRounds,
+        onProgress: (prog) => {
+          const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+          calibStatus.textContent =
+            `較正中… (${prog.phase}) 評価 ${prog.evalCount}/約${prog.totalEstimate}　現在の最良損失=${prog.bestL.toFixed(4)}　経過 ${elapsed}秒`;
+        },
+        // forward per-saccade progress too: some randomly-sampled parameter
+        // combinations make a single star-cancellation search much slower
+        // than usual, so without this the status line would look frozen.
+        onSaccade: (prog) => {
+          const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+          calibStatus.textContent =
+            `較正中… 評価 ${prog.evalCount}/約${prog.totalEstimate}　星印抹消 seed ${prog.seed + 1}/${prog.nSeeds}、` +
+            `saccade ${prog.step + 1}/${prog.maxSteps}　経過 ${elapsed}秒`;
+        },
+      });
+      const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+      calibStatus.textContent =
+        `完了（${elapsed} 秒）。探索は乱数に依存するため、再実行すると多少結果が変わることがある。`;
+
+      const thetaRounded = {};
+      for (const k of H.FREE) thetaRounded[k] = Number(r.theta[k].toFixed(3));
+      calibResultBox.hidden = false;
+      calibResultBox.textContent =
+        "損失 (loss) = " + r.loss.toFixed(4) + "\n\nフィットされた損傷パラメータ (theta):\n" +
+        JSON.stringify(thetaRounded, null, 2);
+
+      const tbody = calibCompareTable.querySelector("tbody");
+      tbody.innerHTML = "";
+      for (const def of METRIC_DEFS) {
+        if (!(def.key in targets)) continue;
+        const [val, w] = targets[def.key];
+        const sim = r.simulated[def.key];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td style="text-align:left">${def.label}</td><td>${val}</td><td>${w}</td>` +
+          `<td>${sim.toFixed(3)}</td><td>${(sim - val).toFixed(3)}</td>`;
+        tbody.appendChild(tr);
+      }
+      calibCompareTable.hidden = false;
+
+      // show the fitted patient's simulated run (both tasks) for visual comparison
+      const pFit = H.copyWith(H.healthy(), r.theta);
+      const mFit = H.makeModel(pFit);
+      const bres = mFit.runBisection(H.bitLineBisection().lines);
+      drawBisectionFigure(mFit, bres, "figRowCalib");
+      const sstim = H.bitStarCancellation(1);
+      const sres = await mFit.runSearchAsync(sstim.items, sstim.targets, undefined, (prog) => {
+        calibStatus.textContent = `図を描画するため追加で1回実行中… saccade ${prog.step + 1}/${prog.maxSteps}`;
+      });
+      drawStarFigure(mFit, sstim, sres, "figRowCalibStar");
+      calibStatus.textContent =
+        `完了（${elapsed} 秒）。探索は乱数に依存するため、再実行すると多少結果が変わることがある。`;
+    } catch (err) {
+      calibStatus.textContent = "エラー: " + err.message;
+      console.error(err);
+    } finally {
+      calibBtn.disabled = false;
     }
   });
 })();
