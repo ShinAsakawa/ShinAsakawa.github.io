@@ -70,15 +70,10 @@
   <p class="sub">
     <code>hemi-neglect_FRG/sim/</code> の Python実装（<code>params.py</code> /
     <code>model.py</code> / <code>stimuli.py</code> / <code>scoring.py</code>）を
-    <strong>純粋なJavaScriptに移植</strong>したもの。インストール不要・外部通信なしで、
-    このHTMLファイルをブラウザで開くだけで動く。
-    線分二等分課題は数式のみ（決定論的）でPython版と数値が完全一致することを確認済み。
-    星印抹消課題はシード付き疑似乱数を使うため、乱数系列はPython（numpy）とは異なるが、
-    同じモデル構造・同じ無視生起パターンを再現する。
+    <strong>純粋なJavaScriptに移植</strong>したもの。
   </p>
 
   <div class="warn">
-    ⚠️ これは研究・教育用の縮約モデルであり、<strong>臨床診断・病巣同定には使用できない</strong>。
     星印抹消課題のシミュレーションは、ブラウザのJS実行速度により
     <strong>1回あたり数秒〜数十秒</strong>かかることがある（線分二等分は瞬時）。
     実行中はボタンが無効化され、進捗が下に表示される。
@@ -150,12 +145,12 @@
     <div class="figrow" id="figRow"></div>
   </div>
 
-  <footer>
+  <!-- <footer>
     詳しい仕様・数式・設計経緯は <code>6_simulation00.md</code>・<code>README_ja.md</code>・
     <code>DESIGN_LOG.md</code>（同ディレクトリ）を参照。ソースは
     <code>hemi_neglect_core.js</code>（Pythonからの移植本体）と本HTMLのみの2ファイル構成で、
     外部ライブラリ・CDN・ネットワーク通信は一切使用していない。
-  </footer>
+  </footer> -->
 </div>
 
 <script src="hemi_neglect_core.js"></script>
