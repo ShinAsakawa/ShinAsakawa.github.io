@@ -718,6 +718,98 @@
   }
 
   // ------------------------------------------------------------------
+  // calibrate.py port: fit the 5-parameter lesion vector to real BIT
+  // measurements (random search + coordinate-descent refinement -- the
+  // same fallback calibrate.py itself uses when scipy is unavailable).
+  // ------------------------------------------------------------------
+  const METRIC_SCALE = {
+    bisection_pct_dev: 15.0, star_left_omissions: 6.0,
+    star_right_omissions: 3.0, star_CoC: 0.15, star_n_cancelled: 8.0,
+  };
+  const FREE = ["rho_bu_R", "rho_td_R", "rho_tpj_R", "rho_gate_R", "lc"];
+  const FIT_LO = [0.15, 0.15, 0.15, 0.15, 0.55];
+  const FIT_HI = [1.15, 1.15, 1.15, 1.15, 1.05];
+
+  // one evaluation of the model at a candidate theta (1 bisection run,
+  // instant, + `seeds` star-cancellation searches, the expensive part) --
+  // async so the browser can repaint progress between saccades.
+  async function simulateMetricsAsync(theta, seeds, onSaccade) {
+    const p = copyWith(healthy(), theta);
+    const bstim = bitLineBisection();
+    const sstim = bitStarCancellation(1);
+    const bis = [];
+    const starList = [];
+    for (let s = 0; s < seeds; s++) {
+      const m = makeModel(copyWith(p, { seed: s }));
+      bis.push(scoreBisection(m.runBisection(bstim.lines)).mean_pct_dev);
+      const res = await m.runSearchAsync(sstim.items, sstim.targets, undefined,
+        onSaccade ? (prog) => onSaccade({ seed: s, nSeeds: seeds, ...prog }) : undefined);
+      starList.push(scoreStar(res, sstim.targets));
+    }
+    return {
+      bisection_pct_dev: mean(bis),
+      star_left_omissions: mean(starList.map((x) => x.left_omissions)),
+      star_right_omissions: mean(starList.map((x) => x.right_omissions)),
+      star_CoC: mean(starList.map((x) => x.centre_of_cancellation)),
+      star_n_cancelled: mean(starList.map((x) => x.n_cancelled)),
+    };
+  }
+
+  // targets: { metric: [value, weight], ... } -- a metric absent from
+  // targets is simply not scored (matches calibrate.py's dict semantics).
+  async function lossAsync(theta, targets, seeds, onSaccade) {
+    const sim = await simulateMetricsAsync(theta, seeds, onSaccade);
+    let L = 0.0;
+    for (const k of Object.keys(targets)) {
+      const [val, w] = targets[k];
+      const sc = METRIC_SCALE[k] || 1.0;
+      L += w * Math.pow((sim[k] - val) / sc, 2);
+    }
+    return { L, sim };
+  }
+
+  async function fitAsync(targets, seeds, nRandom, seed, opts) {
+    opts = opts || {};
+    const coordRounds = opts.coordRounds === undefined ? 6 : opts.coordRounds;
+    const onProgress = opts.onProgress;
+    const onSaccade = opts.onSaccade;
+    const rng = makeRng(seed);
+    let best = null;
+    let evalCount = 0;
+    const totalEstimate = nRandom + coordRounds * FREE.length * 2;
+    const saccadeCb = onSaccade ? (prog) => onSaccade({ evalCount: evalCount + 1, totalEstimate, ...prog }) : undefined;
+
+    for (let i = 0; i < nRandom; i++) {
+      const theta = {};
+      FREE.forEach((k, idx) => { theta[k] = FIT_LO[idx] + (FIT_HI[idx] - FIT_LO[idx]) * rng.uniform(); });
+      const { L, sim } = await lossAsync(theta, targets, seeds, saccadeCb);
+      evalCount += 1;
+      if (!best || L < best.L) best = { L, theta, sim };
+      if (onProgress) onProgress({ phase: "random", evalCount, totalEstimate, L, bestL: best.L });
+    }
+
+    let step = 0.08;
+    for (let round = 0; round < coordRounds; round++) {
+      let improved = false;
+      for (let i = 0; i < FREE.length; i++) {
+        const k = FREE[i];
+        for (const d of [step, -step]) {
+          const cand = Object.assign({}, best.theta);
+          cand[k] = Math.min(FIT_HI[i], Math.max(FIT_LO[i], cand[k] + d));
+          const { L, sim } = await lossAsync(cand, targets, seeds, saccadeCb);
+          evalCount += 1;
+          if (L < best.L) { best = { L, theta: cand, sim }; improved = true; }
+          if (onProgress) onProgress({ phase: "coord", evalCount, totalEstimate, L, bestL: best.L });
+        }
+      }
+      step *= 0.6;
+      if (!improved) break;
+    }
+
+    return { loss: best.L, theta: best.theta, simulated: best.sim };
+  }
+
+  // ------------------------------------------------------------------
   global.HemiNeglect = {
     makeRng, sigmoid, linspace,
     newParams, copyWith, gainArousal,
@@ -727,5 +819,7 @@
     bitLineBisection, bitStarCancellation,
     scoreBisection, scoreStar,
     runStar, runStarAsync, runBisection,
+    METRIC_SCALE, FREE, FIT_LO, FIT_HI,
+    simulateMetricsAsync, lossAsync, fitAsync,
   };
 })(typeof window !== "undefined" ? window : globalThis);
