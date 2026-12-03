@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>縮約実行モデル — BIT線分二等分・星印抹消 デモ（ブラウザ版）</title>
+<style>
+  :root {
+    --bg: #faf9f7; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70;
+    --line: #e2e0dc; --accent: #9a3b3b; --accent2: #2f5f8a; --good: #2f7a4f;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+    padding: 0 16px 48px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 28px 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 10px; border-left: 4px solid var(--accent); padding-left: 10px; }
+  .sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 20px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px 20px; margin-bottom: 22px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+  select, input[type=number] {
+    font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; color: var(--ink);
+  }
+  input[type=range] { width: 160px; vertical-align: middle; }
+  .field { display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+  .slider-field { display: flex; align-items: center; gap: 8px; }
+  .slider-field output { font-family: var(--mono); font-size: 0.85rem; min-width: 3.4em; text-align: right; }
+  button {
+    font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 7px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button.secondary { background: #fff; color: var(--accent2); border-color: var(--accent2); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .status { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); min-height: 1.4em; margin-top: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.86rem; margin-top: 10px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--muted); font-weight: 600; }
+  tbody tr:hover { background: #f4f2ee; }
+  .scorebox {
+    font-family: var(--mono); font-size: 0.82rem; white-space: pre-wrap;
+    background: #f4f2ee; border-radius: 6px; padding: 10px 12px; margin-top: 10px;
+    max-height: 260px; overflow: auto;
+  }
+  canvas { background: #fff; border: 1px solid var(--line); border-radius: 6px; max-width: 100%; }
+  .figrow { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .note { font-size: 0.82rem; color: var(--muted); }
+  .warn {
+    background: #fbf2ea; border: 1px solid #e3c9a8; border-radius: 8px; padding: 10px 14px;
+    font-size: 0.86rem; margin-bottom: 20px;
+  }
+  footer { color: var(--muted); font-size: 0.8rem; margin-top: 30px; border-top: 1px solid var(--line); padding-top: 14px; }
+  code { font-family: var(--mono); background: #f0eee9; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  a { color: var(--accent2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>縮約実行モデル — ブラウザ版デモ</h1>
+  <p class="sub">
+    <code>hemi-neglect_FRG/sim/</code> の Python実装（<code>params.py</code> /
+    <code>model.py</code> / <code>stimuli.py</code> / <code>scoring.py</code>）を
+    <strong>純粋なJavaScriptに移植</strong>したもの。インストール不要・外部通信なしで、
+    このHTMLファイルをブラウザで開くだけで動く。
+    線分二等分課題は数式のみ（決定論的）でPython版と数値が完全一致することを確認済み。
+    星印抹消課題はシード付き疑似乱数を使うため、乱数系列はPython（numpy）とは異なるが、
+    同じモデル構造・同じ無視生起パターンを再現する。
+  </p>
+
+  <div class="warn">
+    ⚠️ これは研究・教育用の縮約モデルであり、<strong>臨床診断・病巣同定には使用できない</strong>。
+    星印抹消課題のシミュレーションは、ブラウザのJS実行速度により
+    <strong>1回あたり数秒〜数十秒</strong>かかることがある（線分二等分は瞬時）。
+    実行中はボタンが無効化され、進捗が下に表示される。
+  </div>
+
+  <!-- ===================== DEMO SECTION ===================== -->
+  <div class="card">
+    <h2>① デモ実行（<code>run.py --demo</code> 相当）</h2>
+    <p class="note">健常プリセット + 損傷プリセット6種類を、両課題（線分二等分・星印抹消）で実行する。</p>
+    <div class="row">
+      <div class="field">
+        <label for="demoSeeds">乱数シード数（平均を取る回数）</label>
+        <input type="number" id="demoSeeds" min="1" max="10" value="1">
+      </div>
+      <div class="field" style="justify-content:flex-end;">
+        <button id="demoRunBtn">デモを実行</button>
+      </div>
+    </div>
+    <div class="status" id="demoStatus"></div>
+    <table id="demoTable" hidden>
+      <thead>
+        <tr><th>preset</th><th>bisect mean %dev</th><th>BIT/9</th><th>star L om</th>
+            <th>star R om</th><th>CoC</th><th>star/54</th><th>revisits</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- ===================== CUSTOM RUN SECTION ===================== -->
+  <div class="card">
+    <h2>② パラメータを指定して1回実行する（<code>run.py --task ... --preset/--params</code> 相当）</h2>
+
+    <div class="row">
+      <div class="field">
+        <label for="presetSelect">プリセットから開始</label>
+        <select id="presetSelect">
+          <option value="healthy">healthy（健常）</option>
+          <option value="mild">mild（軽度）</option>
+          <option value="moderate" selected>moderate（中等度）</option>
+          <option value="severe">severe（重度）</option>
+          <option value="perceptual">perceptual（知覚性無視）</option>
+          <option value="premotor">premotor（運動性無視）</option>
+          <option value="disengage">disengage（離脱優位）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="taskSelect">課題</label>
+        <select id="taskSelect">
+          <option value="star">星印抹消（star cancellation）</option>
+          <option value="bisection">線分二等分（line bisection）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="runSeeds">乱数シード数</label>
+        <input type="number" id="runSeeds" min="1" max="10" value="1">
+      </div>
+    </div>
+
+    <p class="note" style="margin-top:14px;">損傷パラメータ（1.0 = 健常半球と同じ）。プリセット選択で自動的に反映される。</p>
+    <div class="row" id="sliderRow"></div>
+
+    <div class="row" style="margin-top:14px;">
+      <button id="customRunBtn">実行</button>
+      <button id="resetBtn" class="secondary" type="button">プリセット値に戻す</button>
+    </div>
+    <div class="status" id="customStatus"></div>
+
+    <div class="scorebox" id="scoreBox" hidden></div>
+    <div class="figrow" id="figRow"></div>
+  </div>
+
+  <footer>
+    詳しい仕様・数式・設計経緯は <code>6_simulation00.md</code>・<code>README_ja.md</code>・
+    <code>DESIGN_LOG.md</code>（同ディレクトリ）を参照。ソースは
+    <code>hemi_neglect_core.js</code>（Pythonからの移植本体）と本HTMLのみの2ファイル構成で、
+    外部ライブラリ・CDN・ネットワーク通信は一切使用していない。
+  </footer>
+</div>
+
+<script src="hemi_neglect_core.js"></script>
+<script>
+(function () {
+  "use strict";
+  const H = HemiNeglect;
+
+  // ---- custom-run parameter sliders ---------------------------------
+  const SLIDER_DEFS = [
+    { key: "rho_bu_R", label: "rho_bu_R（右半球・ボトムアップ顕著性）", min: 0, max: 1.2, step: 0.01 },
+    { key: "rho_td_R", label: "rho_td_R（右半球・トップダウン課題設定）", min: 0, max: 1.2, step: 0.01 },
+    { key: "rho_tpj_R", label: "rho_tpj_R（右半球・離脱/TPJ）", min: 0, max: 1.2, step: 0.01 },
+    { key: "rho_gate_R", label: "rho_gate_R（右半球・BGゲート/方向性運動）", min: 0, max: 1.2, step: 0.01 },
+    { key: "lc", label: "lc（覚醒水準・青斑核）", min: 0.3, max: 1.2, step: 0.01 },
+  ];
+  const sliderRow = document.getElementById("sliderRow");
+  const sliderEls = {};
+  for (const def of SLIDER_DEFS) {
+    const field = document.createElement("div");
+    field.className = "field";
+    const lab = document.createElement("label");
+    lab.textContent = def.label;
+    const sf = document.createElement("div");
+    sf.className = "slider-field";
+    const input = document.createElement("input");
+    input.type = "range"; input.min = def.min; input.max = def.max; input.step = def.step;
+    const out = document.createElement("output");
+    input.addEventListener("input", () => { out.textContent = Number(input.value).toFixed(2); });
+    sf.appendChild(input); sf.appendChild(out);
+    field.appendChild(lab); field.appendChild(sf);
+    sliderRow.appendChild(field);
+    sliderEls[def.key] = input;
+  }
+
+  function applyPresetToSliders(name) {
+    const p = H.PRESETS[name]();
+    for (const def of SLIDER_DEFS) {
+      sliderEls[def.key].value = p[def.key];
+      sliderEls[def.key].nextElementSibling.textContent = Number(p[def.key]).toFixed(2);
+    }
+  }
+  document.getElementById("presetSelect").addEventListener("change", (e) => applyPresetToSliders(e.target.value));
+  document.getElementById("resetBtn").addEventListener("click", () => applyPresetToSliders(document.getElementById("presetSelect").value));
+  applyPresetToSliders("moderate");
+
+  function paramsFromUI() {
+    const base = H.PRESETS[document.getElementById("presetSelect").value]();
+    const overrides = {};
+    for (const def of SLIDER_DEFS) overrides[def.key] = Number(sliderEls[def.key].value);
+    return H.copyWith(base, overrides);
+  }
+
+  // ---- canvas drawing helpers ----------------------------------------
+  function magma(t) {
+    // 5-stop approximation of the matplotlib "magma" colormap
+    const stops = [
+      [0.00, 0, 0, 4], [0.25, 81, 18, 124], [0.50, 183, 55, 121],
+      [0.75, 245, 125, 58], [1.00, 252, 253, 191],
+    ];
+    t = Math.max(0, Math.min(1, t));
+    for (let i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) {
+        const [t0, r0, g0, b0] = stops[i - 1], [, r1, g1, b1] = stops[i];
+        const f = (t - t0) / (stops[i][0] - t0 || 1);
+        return [r0 + f * (r1 - r0), g0 + f * (g1 - g0), b0 + f * (b1 - b0)];
+      }
+    }
+    return [stops[4][1], stops[4][2], stops[4][3]];
+  }
+
+  function pageToCanvas(x, y, W, H_, xHalf, yHalf, pad) {
+    const cx = pad + ((x + xHalf) / (2 * xHalf)) * (W - 2 * pad);
+    const cy = pad + ((yHalf - y) / (2 * yHalf)) * (H_ - 2 * pad); // flip y (page-up -> canvas-down)
+    return [cx, cy];
+  }
+
+  function drawStarFigure(model, stim, res) {
+    const W1 = 430, Hh = 300, pad = 20;
+    const c1 = document.createElement("canvas"); c1.width = W1; c1.height = Hh;
+    const c2 = document.createElement("canvas"); c2.width = W1; c2.height = Hh;
+    const ctx1 = c1.getContext("2d"), ctx2 = c2.getContext("2d");
+    const xHalf = model.p.x_half, yHalf = model.p.y_half;
+
+    // panel 1: priority heatmap
+    const nx = model.nx, ny = model.ny;
+    const P = res.P_final;
+    let pmax = 1e-9;
+    for (let i = 0; i < P.length; i++) if (P[i] > pmax) pmax = P[i];
+    const img = ctx1.createImageData(nx, ny);
+    for (let iy = 0; iy < ny; iy++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const srcIdx = iy * nx + ix;                 // row 0 = y=-yHalf (bottom)
+        const dstIy = ny - 1 - iy;                    // flip for canvas (row 0 = top)
+        const [r, g, b] = magma(P[srcIdx] / pmax);
+        const o = (dstIy * nx + ix) * 4;
+        img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+      }
+    }
+    // draw scaled into the padded canvas area
+    const tmp = document.createElement("canvas"); tmp.width = nx; tmp.height = ny;
+    tmp.getContext("2d").putImageData(img, 0, 0);
+    ctx1.fillStyle = "#fff"; ctx1.fillRect(0, 0, W1, Hh);
+    ctx1.drawImage(tmp, pad, pad, W1 - 2 * pad, Hh - 2 * pad);
+    ctx1.strokeStyle = "rgba(255,255,255,0.6)"; ctx1.setLineDash([3, 3]);
+    const [mx0] = pageToCanvas(0, 0, W1, Hh, xHalf, yHalf, pad);
+    ctx1.beginPath(); ctx1.moveTo(mx0, pad); ctx1.lineTo(mx0, Hh - pad); ctx1.stroke();
+    ctx1.setLineDash([]);
+    ctx1.fillStyle = "#333"; ctx1.font = "12px sans-serif";
+    ctx1.fillText("優先度場 P(x,y)（探索終了時点）", pad, 14);
+
+    // panel 2: items + search path
+    ctx2.fillStyle = "#fff"; ctx2.fillRect(0, 0, W1, Hh);
+    const markedSet = new Set(res.marked);
+    for (const it of stim.items) {
+      const [cx, cy] = pageToCanvas(it.x, it.y, W1, Hh, xHalf, yHalf, pad);
+      ctx2.beginPath();
+      ctx2.fillStyle = it.target ? "#111" : "#aaa";
+      ctx2.arc(cx, cy, it.target ? 2.6 : 2.0, 0, 7);
+      ctx2.fill();
+    }
+    stim.targets.forEach((t, j) => {
+      if (markedSet.has(j)) {
+        const [cx, cy] = pageToCanvas(t.x, t.y, W1, Hh, xHalf, yHalf, pad);
+        ctx2.beginPath(); ctx2.strokeStyle = "#2f7a4f"; ctx2.lineWidth = 1.6;
+        ctx2.arc(cx, cy, 5.5, 0, 7); ctx2.stroke();
+      }
+    });
+    ctx2.strokeStyle = "rgba(47,95,138,0.75)"; ctx2.lineWidth = 1.1; ctx2.beginPath();
+    res.fixations.forEach((f, i) => {
+      const [cx, cy] = pageToCanvas(f[0], f[1], W1, Hh, xHalf, yHalf, pad);
+      if (i === 0) ctx2.moveTo(cx, cy); else ctx2.lineTo(cx, cy);
+    });
+    ctx2.stroke();
+    if (res.fixations.length) {
+      const [sx, sy] = pageToCanvas(res.fixations[0][0], res.fixations[0][1], W1, Hh, xHalf, yHalf, pad);
+      ctx2.beginPath(); ctx2.fillStyle = "#9a3b3b"; ctx2.arc(sx, sy, 4.5, 0, 7); ctx2.fill();
+    }
+    ctx2.strokeStyle = "#bbb"; ctx2.setLineDash([3, 3]);
+    const [mx1] = pageToCanvas(0, 0, W1, Hh, xHalf, yHalf, pad);
+    ctx2.beginPath(); ctx2.moveTo(mx1, pad); ctx2.lineTo(mx1, Hh - pad); ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.fillStyle = "#333"; ctx2.font = "12px sans-serif";
+    ctx2.fillText("探索経路（緑の輪=抹消済み、赤丸=開始点）", pad, 14);
+
+    const row = document.getElementById("figRow");
+    row.innerHTML = "";
+    row.appendChild(c1); row.appendChild(c2);
+  }
+
+  function drawBisectionFigure(model, res) {
+    const W1 = 860, Hh = 240, pad = 24;
+    const c1 = document.createElement("canvas"); c1.width = W1; c1.height = Hh;
+    const ctx = c1.getContext("2d");
+    const xHalf = model.p.x_half, yHalf = model.p.y_half;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W1, Hh);
+    ctx.strokeStyle = "#ccc"; ctx.setLineDash([3, 3]);
+    const [mx0] = pageToCanvas(0, 0, W1, Hh, xHalf, yHalf, pad);
+    ctx.beginPath(); ctx.moveTo(mx0, pad); ctx.lineTo(mx0, Hh - pad); ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (const ln of res.lines) {
+      const [x1, cy] = pageToCanvas(ln.x_left, ln.y, W1, Hh, xHalf, yHalf, pad);
+      const [x2] = pageToCanvas(ln.x_right, ln.y, W1, Hh, xHalf, yHalf, pad);
+      ctx.strokeStyle = "#111"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x1, cy); ctx.lineTo(x2, cy); ctx.stroke();
+
+      const [tcx, tcy] = pageToCanvas(ln.true_center, ln.y, W1, Hh, xHalf, yHalf, pad);
+      ctx.strokeStyle = "#888"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tcx, tcy - 9); ctx.lineTo(tcx, tcy + 9); ctx.stroke();
+
+      const [bx, by] = pageToCanvas(ln.b_mark, ln.y, W1, Hh, xHalf, yHalf, pad);
+      ctx.fillStyle = "#9a3b3b";
+      ctx.beginPath(); ctx.moveTo(bx - 5, by - 8); ctx.lineTo(bx + 5, by - 8); ctx.lineTo(bx, by - 1); ctx.fill();
+
+      ctx.fillStyle = "#9a3b3b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText((ln.pct_dev >= 0 ? "+" : "") + ln.pct_dev.toFixed(1) + "%", bx, by - 14);
+    }
+    const [fxc, fyc] = pageToCanvas(res.fixation[0], res.fixation[1], W1, Hh, xHalf, yHalf, pad);
+    ctx.fillStyle = "#2f5f8a"; ctx.beginPath(); ctx.arc(fxc, fyc, 5, 0, 7); ctx.fill();
+    ctx.textAlign = "left"; ctx.fillStyle = "#333";
+    ctx.fillText("線分二等分（灰｜=真の中点、赤▽=マーク位置、青丸=自発固視位置）", pad, 16);
+
+    const row = document.getElementById("figRow");
+    row.innerHTML = "";
+    row.appendChild(c1);
+  }
+
+  // ---- custom run wiring ----------------------------------------------
+  const customBtn = document.getElementById("customRunBtn");
+  const customStatus = document.getElementById("customStatus");
+  const scoreBox = document.getElementById("scoreBox");
+
+  customBtn.addEventListener("click", async () => {
+    customBtn.disabled = true;
+    scoreBox.hidden = true;
+    document.getElementById("figRow").innerHTML = "";
+    const task = document.getElementById("taskSelect").value;
+    const nSeeds = Math.max(1, Math.min(10, Number(document.getElementById("runSeeds").value) || 1));
+    const p = paramsFromUI();
+
+    try {
+      if (task === "bisection") {
+        customStatus.textContent = "実行中…（線分二等分は瞬時に完了する）";
+        const r = H.runBisection(p, null, nSeeds);
+        scoreBox.hidden = false;
+        scoreBox.textContent = JSON.stringify(r.agg, null, 2);
+        const m = H.makeModel(p);
+        drawBisectionFigure(m, r.lastRes);
+        customStatus.textContent = "完了。";
+      } else {
+        const stim = H.bitStarCancellation(1);
+        const t0 = performance.now();
+        const r = await H.runStarAsync(p, stim, nSeeds, (prog) => {
+          customStatus.textContent =
+            `実行中… seed ${prog.seed + 1}/${prog.nSeeds}, saccade ${prog.step + 1}/${prog.maxSteps}` +
+            `（抹消 ${prog.nCancelled}/${prog.nTargets}）`;
+        });
+        scoreBox.hidden = false;
+        scoreBox.textContent = JSON.stringify(r.agg, null, 2);
+        drawStarFigure(r.lastModel, stim, r.lastRes);
+        customStatus.textContent = `完了（${((performance.now() - t0) / 1000).toFixed(1)} 秒）。`;
+      }
+    } catch (err) {
+      customStatus.textContent = "エラー: " + err.message;
+      console.error(err);
+    } finally {
+      customBtn.disabled = false;
+    }
+  });
+
+  // ---- demo wiring ------------------------------------------------------
+  const demoBtn = document.getElementById("demoRunBtn");
+  const demoStatus = document.getElementById("demoStatus");
+  const demoTable = document.getElementById("demoTable");
+  const demoTbody = demoTable.querySelector("tbody");
+
+  demoBtn.addEventListener("click", async () => {
+    demoBtn.disabled = true;
+    demoTbody.innerHTML = "";
+    demoTable.hidden = false;
+    const nSeeds = Math.max(1, Math.min(10, Number(document.getElementById("demoSeeds").value) || 1));
+    const stim = H.bitStarCancellation(1);
+    const t0 = performance.now();
+    try {
+      for (const name of H.PRESET_ORDER) {
+        const p = H.PRESETS[name]();
+        const b = H.runBisection(p, null, nSeeds).agg;
+        const s = await H.runStarAsync(p, stim, nSeeds, (prog) => {
+          demoStatus.textContent = `${name}: 星印抹消 seed ${prog.seed + 1}/${nSeeds}, saccade ${prog.step + 1}/${prog.maxSteps}`;
+        });
+        const sa = s.agg;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${name}</td><td>${b.mean_pct_dev.toFixed(1)}%</td>` +
+          `<td>${b.bit_line_bisection_score.toFixed(1)}</td>` +
+          `<td>${sa.left_omissions.toFixed(1)}</td><td>${sa.right_omissions.toFixed(1)}</td>` +
+          `<td>${sa.centre_of_cancellation.toFixed(2)}</td><td>${sa.bit_star_score.toFixed(1)}</td>` +
+          `<td>${sa.revisits.toFixed(1)}</td>`;
+        demoTbody.appendChild(tr);
+      }
+      demoStatus.textContent = `完了（${((performance.now() - t0) / 1000).toFixed(1)} 秒）。`;
+    } catch (err) {
+      demoStatus.textContent = "エラー: " + err.message;
+      console.error(err);
+    } finally {
+      demoBtn.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
